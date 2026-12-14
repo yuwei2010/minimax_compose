@@ -1,9 +1,11 @@
 import os
-
+import warnings
 # Must be set before importing diffusers/huggingface_hub, which read them at import time.
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["DIFFUSERS_VERBOSITY"] = "error"
+os.environ["TRANSFORMERS_VERBOSITY"] = "error"
+warnings.filterwarnings("ignore")
 
 import torch
 import soundfile as sf
@@ -40,7 +42,9 @@ def main():
         with open(args.lyrics, "r", encoding="utf-8") as f:
             lyrics = f.read()
     else:
-        lyrics = None
+        # The pipeline requires non-empty lyrics; a tag-only string requests an instrumental track.
+        # lyrics = "[intro]\n[instrumental]\n[instrumental]\n[outro]"
+        lyrics = "[instrumental]"
 
     with open(args.input, "r", encoding="utf-8") as f:
         prompt = f.read() 
