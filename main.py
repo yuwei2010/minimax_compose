@@ -29,13 +29,15 @@ def main():
         manager = ComponentsManager()
         manager.enable_auto_cpu_offload(device=args.device)
         pipe = ModularPipeline.from_pretrained("MiniMaxAI/MiniMax-Music3", components_manager=manager)
-        pipe.load_components(dtype=torch.bfloat16)
+        pipe.load_components(dtype=torch.bfloat16, local_files_only=True)
         apply_group_offloading(
             pipe.language_model, onload_device=torch.device(args.device), offload_type="leaf_level", use_stream=False
         )
     else:
         pipe = ModularPipeline.from_pretrained("MiniMaxAI/MiniMax-Music3")
-        pipe.load_components(dtype=torch.bfloat16)
+        # local_files_only is required offline: otherwise diffusers queries the Hub API for sharded
+        # checkpoints (e.g. the transformer), fails, and load_components silently leaves it as None.
+        pipe.load_components(dtype=torch.bfloat16, local_files_only=True)
         pipe.to(args.device)
 
     if args.lyrics is not None:
