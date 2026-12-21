@@ -27,6 +27,24 @@ def main():
     parser.add_argument('--duration', type=float, default=60.0, help="Duration of the generated audio in seconds")
     args = parser.parse_args()
 
+    # Log which GPU is actually selected: with an eGPU, PyTorch's cuda:0 can differ
+    # from the GPU index reported by nvidia-smi / Task Manager.
+    if str(args.device).startswith("cuda") and torch.cuda.is_available():
+        count = torch.cuda.device_count()
+        names = ", ".join(
+            f"cuda:{i}={torch.cuda.get_device_name(i)}" for i in range(count)
+        )
+        device = torch.device(args.device)
+        index = torch.cuda.current_device() if device.index is None else device.index
+        props = torch.cuda.get_device_properties(index)
+        print(
+            f"[startup] cuda devices: {names}\n"
+            f"[startup] using {device} -> {props.name}, "
+            f"{props.total_memory / 1024 ** 3:.1f} GiB VRAM, "
+            f"low_vram={args.low_vram}, duration={args.duration}s, seed={args.seed}",
+            flush=True,
+        )
+
     if args.low_vram:
         manager = ComponentsManager()
         manager.enable_auto_cpu_offload(device=args.device)
