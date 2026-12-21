@@ -29,6 +29,7 @@ def main():
 
     # Log which GPU is actually selected: with an eGPU, PyTorch's cuda:0 can differ
     # from the GPU index reported by nvidia-smi / Task Manager.
+    vram_gib = 0.0
     if str(args.device).startswith("cuda") and torch.cuda.is_available():
         count = torch.cuda.device_count()
         names = ", ".join(
@@ -37,10 +38,11 @@ def main():
         device = torch.device(args.device)
         index = torch.cuda.current_device() if device.index is None else device.index
         props = torch.cuda.get_device_properties(index)
+        vram_gib = props.total_memory / 1024 ** 3
         print(
             f"[startup] cuda devices: {names}\n"
             f"[startup] using {device} -> {props.name}, "
-            f"{props.total_memory / 1024 ** 3:.1f} GiB VRAM, "
+            f"{vram_gib:.1f} GiB VRAM, "
             f"low_vram={args.low_vram}, duration={args.duration}s, seed={args.seed}",
             flush=True,
         )
@@ -50,9 +52,16 @@ def main():
         manager.enable_auto_cpu_offload(device=args.device)
         pipe = ModularPipeline.from_pretrained("MiniMaxAI/MiniMax-Music3", components_manager=manager)
         pipe.load_components(dtype=torch.bfloat16, local_files_only=True)
-        apply_group_offloading(
-            pipe.language_model, onload_device=torch.device(args.device), offload_type="leaf_level", use_stream=False
-        )
+        # The documented low-VRAM recipe adds language-model group offloading only
+        # below ~22 GB of free VRAM. Keep the LM resident on larger cards (e.g. a
+        # 24 GB 3090) to avoid unnecessary per-layer CPU <-> GPU transfers.
+        if vram_gib < 22.0:
+            print("[startup] enabling language-model group offloading (<22 GiB VRAM)", flush=True)
+            apply_group_offloading(
+                pipe.language_model, onload_device=torch.device(args.device), offload_type="leaf_level", use_stream=False
+            )
+        else:
+            print("[startup] language model stays resident; group offloading skipped", flush=True)
     else:
         pipe = ModularPipeline.from_pretrained("MiniMaxAI/MiniMax-Music3")
         # local_files_only is required offline: otherwise diffusers queries the Hub API for sharded
