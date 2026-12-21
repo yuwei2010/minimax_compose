@@ -5,6 +5,8 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["DIFFUSERS_VERBOSITY"] = "error"
 os.environ["TRANSFORMERS_VERBOSITY"] = "error"
+# Reduce allocator fragmentation and avoid 130 MiB allocation failures near full capacity.
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 warnings.filterwarnings("ignore")
 
 import torch
@@ -50,6 +52,9 @@ def main():
 
     with open(args.input, "r", encoding="utf-8") as f:
         prompt = f.read() 
+
+    if str(args.device).startswith("cuda"):
+        torch.cuda.empty_cache()
 
     audio = pipe(
         prompt=prompt,
